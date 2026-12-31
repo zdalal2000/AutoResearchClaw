@@ -772,6 +772,19 @@ def _execute_code_generation(
                 resp.content[:300],
             )
 
+    if not files and config.experiment.forbid_synthetic_data is True:
+        return StageResult(
+            stage=Stage.CODE_GENERATION,
+            status=StageStatus.FAILED,
+            artifacts=(),
+            error=(
+                "Code generation returned no files, and "
+                "experiment.forbid_synthetic_data blocks the random-number "
+                "fallback experiment."
+            ),
+            decision="retry",
+        )
+
     # --- Fallback: generic numerical experiment ---
     if not files:
         files = {

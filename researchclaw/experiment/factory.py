@@ -16,6 +16,16 @@ logger = logging.getLogger(__name__)
 
 
 def create_sandbox(config: ExperimentConfig, workdir: Path) -> SandboxProtocol:
+    """Return the sandbox for *config*, guarded if synthetic data is forbidden."""
+    sandbox = _create_backend(config, workdir)
+    if config.forbid_synthetic_data is True:
+        from researchclaw.experiment.synthetic_guard import SyntheticDataGuardSandbox
+
+        return SyntheticDataGuardSandbox(sandbox)
+    return sandbox
+
+
+def _create_backend(config: ExperimentConfig, workdir: Path) -> SandboxProtocol:
     """Return the appropriate sandbox backend for *config.mode*.
 
     - ``"sandbox"`` → :class:`ExperimentSandbox` (subprocess)

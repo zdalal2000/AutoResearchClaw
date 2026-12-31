@@ -1,0 +1,89 @@
+domain_id: medical_evidence_synthesis
+display_name: Medical Systematic Review and Meta-Analysis
+parent_domain: medicine
+
+preferred_experiment_mode: sandbox
+preferred_project_mode: semi-auto
+preferred_target_conference: generic
+default_time_budget_sec: 900
+default_max_iterations: 3
+default_metric_key: primary_effect_estimate
+default_metric_direction: maximize
+
+experiment_paradigm: comparison
+condition_terminology:
+  baseline: comparator arm
+  proposed: intervention arm
+  variant: sensitivity or subgroup analysis
+  input: study-level data extracted from published reports
+  metric: pooled effect estimate with 95% confidence interval
+
+typical_file_structure:
+  load_data.py: "Read and validate the researcher-supplied extraction file"
+  meta.py: "Effect sizes, fixed/random-effects pooling, heterogeneity"
+  sensitivity.py: "Leave-one-out, subgroup and small-study-effect analyses"
+  plots.py: "Forest and funnel plots"
+  main.py: "Entry point: load -> validate -> pool -> sensitivity -> report"
+
+entry_point: main.py
+
+core_libraries: [numpy, pandas, scipy, statsmodels, matplotlib]
+docker_image: researchclaw/sandbox-generic:latest
+gpu_required: false
+pip_packages: [numpy, pandas, scipy, statsmodels, matplotlib]
+
+metric_types: [table, structured, scalar]
+
+standard_baselines:
+  - Fixed-effect model
+  - Random-effects model
+  - Leave-one-out sensitivity analysis
+
+evaluation_protocol: >
+  Follow PRISMA 2020. Pool only clinically comparable studies. Report the effect
+  measure, 95% confidence interval, prediction interval, I2, tau2 and Cochran Q,
+  with risk of bias per study. If pooling is not appropriate, synthesise
+  narratively and say why.
+
+statistical_tests:
+  - random_effects_meta_analysis
+  - cochran_q_heterogeneity
+  - egger_test_if_ten_or_more_studies
+
+output_formats: [study_characteristics_table, effect_estimate_table, prisma_flow_counts]
+figure_types: [prisma_flow_diagram, forest_plot, funnel_plot]
+
+github_search_terms:
+  - meta-analysis statsmodels python
+  - random effects forest plot python
+
+paper_keywords:
+  - systematic review
+  - meta-analysis
+  - PRISMA
+  - evidence synthesis
+
+compute_budget_guidance: |
+  Study-level meta-analysis is CPU-bound and finishes in seconds.
+
+dataset_guidance: |
+  The only permitted input is the study-level extraction file supplied by the
+  researcher. Never generate, simulate or hard-code study data. If the file or a
+  required column is missing, exit with an error naming what is needed.
+
+hp_reporting_guidance: |
+  Report: effect measure, pooling model, tau2 estimator, continuity correction,
+  number of studies, number of participants.
+
+code_generation_hints: |
+  1. Load the extraction file; check columns, ranges and duplicate studies.
+  2. Compute per-study effect sizes and variances, keeping the source citation.
+  3. Pool with statsmodels.stats.meta_analysis.combine_effects.
+  4. Report I2, tau2, Q, the prediction interval and leave-one-out results.
+  5. Write results.json and the forest plot. Do not draw random observations.
+
+result_analysis_hints: |
+  - Tie each claim to a pooled estimate, interval or named study.
+  - Interpret heterogeneity before the pooled estimate.
+  - Separate statistical from clinical significance.
+  - State risk of bias, publication bias and certainty of evidence.

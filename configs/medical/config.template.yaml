@@ -1,0 +1,122 @@
+# AutoResearchClaw for medical evidence work, on a Claude login (no API key).
+#
+# TEMPLATE. scripts/cloud_setup.sh renders it to config.arc.yaml (gitignored),
+# replacing __ROOT__, __HOME__. Edit this file, then re-run the setup script.
+# Settings are explained in docs/MEDICAL_SETUP.md.
+
+project:
+  name: "medical-research"
+  mode: "semi-auto"                 # still stops at gates if hitl is turned off
+  profile: "medical_evidence_synthesis"   # or medical_observational for cohorts
+
+research:
+  topic: "UNSET - pass --topic when starting a run"
+  domains: ["medicine", "surgery", "evidence-synthesis"]
+  daily_paper_count: 20
+  quality_threshold: 4.0
+  graceful_degradation: false       # a failed quality gate stops the run
+
+runtime:
+  timezone: "UTC"
+  max_parallel_tasks: 2
+  approval_timeout_hours: 24
+  retry_limit: 1
+
+notifications:
+  channel: "console"
+  on_stage_start: true
+  on_stage_fail: true
+  on_gate_required: true
+
+knowledge_base:
+  backend: "markdown"
+  root: "docs/kb"
+
+llm:
+  provider: "acp"                   # Claude Code CLI via acpx, using its own login
+  primary_model: "claude-code"      # label only; the CLI picks the model
+  acp:
+    agent: "claude"
+    # Outside the repository: acpx runs the agent with --approve-all.
+    cwd: "__HOME__/.researchclaw/acp-workspace"
+    session_name: "researchclaw-medical"
+    timeout_sec: 1800
+    max_turns: 1
+
+literature_search:
+  sources: ["openalex", "semantic_scholar", "arxiv"]
+  max_results_per_query: 40
+  inter_query_delay_sec: 1.5
+
+web_search:
+  enabled: false                    # general web/Scholar scraping is not a citable search
+
+security:
+  hitl_required_stages: [5, 9, 20]
+  allow_publish_without_approval: false
+  redact_sensitive_logs: true
+
+# Human approval. Listed stages wait for you; nothing proceeds on timeout.
+# Co-pilot mode also pauses after 1, 2, 3, 13, 16, 18 and 23.
+hitl:
+  enabled: true
+  mode: "co-pilot"
+  timeouts:
+    default_human_timeout_sec: 86400
+    auto_proceed_on_timeout: false  # timeout aborts the run
+  stage_policies:
+    4:  {require_approval: true, allow_edit_output: true}  # search results
+    5:  {require_approval: true, allow_edit_output: true}  # screening
+    6:  {require_approval: true, allow_edit_output: true}  # evidence extraction
+    8:  {require_approval: true, allow_edit_output: true}  # hypotheses / question
+    9:  {require_approval: true, allow_edit_output: true}  # analysis plan
+    10: {require_approval: true, allow_edit_output: true}  # code, before it runs
+    12: {require_approval: true, allow_edit_output: true}  # results
+    14: {require_approval: true, allow_edit_output: true}  # analysis
+    15: {require_approval: true, allow_edit_output: true}  # go / no-go
+    17: {require_approval: true, allow_edit_output: true}  # draft
+    20: {require_approval: true, allow_edit_output: true}  # quality gate
+    22: {require_approval: true, allow_edit_output: true}  # export
+
+experiment:
+  mode: "sandbox"                   # never "simulated", which invents numbers
+  forbid_synthetic_data: true
+  time_budget_sec: 900
+  max_iterations: 3
+  metric_key: "primary_effect_estimate"
+  metric_direction: "maximize"
+  sandbox:
+    python_path: "__ROOT__/.venv/bin/python"
+    gpu_required: false
+    max_memory_mb: 4096
+  opencode: {enabled: false}        # needs its own model provider account
+  benchmark_agent: {enabled: false} # picks ML benchmarks; may choose synthetic data
+  repair:
+    enabled: true
+    use_opencode: false
+  figure_agent:
+    enabled: true
+    nano_banana_enabled: false      # no AI-generated images (also needs a Gemini key)
+    use_docker: false
+
+export:
+  target_conference: "generic"
+  authors: "Anonymous"
+  bib_file: "references"
+
+prompts:
+  extra_prompts:
+    topic_init: &policy "__ROOT__/.researchclaw/evidence-policy.md"
+    search_strategy: *policy
+    literature_screen: *policy
+    knowledge_extract: *policy
+    synthesis: *policy
+    hypothesis_gen: *policy
+    experiment_design: *policy
+    code_generation: *policy
+    result_analysis: *policy
+    research_decision: *policy
+    paper_outline: *policy
+    paper_draft: *policy
+    peer_review: *policy
+    paper_revision: *policy

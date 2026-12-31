@@ -149,6 +149,11 @@ class HITLSession:
         confidence_score: float | None = None,
     ) -> None:
         """Pause the pipeline and enter waiting state."""
+        # A response written before this pause was not a decision about it.
+        hitl_dir = self._hitl_dir()
+        if hitl_dir is not None:
+            (hitl_dir / "response.json").unlink(missing_ok=True)
+
         self.state = SessionState.WAITING_HUMAN
         self._waiting = WaitingState(
             stage=stage_num,

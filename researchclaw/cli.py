@@ -387,17 +387,22 @@ def cmd_run(args: argparse.Namespace) -> int:
                 hitl_session.set_input_callback(scripted.collect_input)
                 print(f"  HITL:    scripted ({len(scripted.pending_stages)} interventions)")
             else:
-                # Wire CLI adapter for interactive input
-                from researchclaw.hitl.adapters.cli_adapter import CLIAdapter
+                # Prompt on the terminal if there is one. Otherwise leave the
+                # callback unset: the session then waits for response.json,
+                # written by `researchclaw attach|approve|reject`.
+                if sys.stdin is not None and sys.stdin.isatty():
+                    from researchclaw.hitl.adapters.cli_adapter import CLIAdapter
 
-                cli_adapter = CLIAdapter(run_dir=run_dir)
-                hitl_session.set_input_callback(cli_adapter.collect_input)
+                    cli_adapter = CLIAdapter(run_dir=run_dir)
+                    hitl_session.set_input_callback(cli_adapter.collect_input)
             adapters.hitl = hitl_session
         except Exception as _hitl_exc:
-            import logging
-            logging.getLogger(__name__).warning(
-                "HITL session setup failed: %s", _hitl_exc
+            # Gates were delegated to HITL above, so continuing would run ungated.
+            print(
+                f"Error: HITL is enabled but could not start: {_hitl_exc}",
+                file=sys.stderr,
             )
+            return 1
 
     from researchclaw import __version__
     print(f"ResearchClaw v{__version__} — Starting pipeline")

@@ -140,7 +140,14 @@ class CLIAdapter:
                 )
                 continue
 
-            return self._build_human_input(action, waiting)
+            human_input = self._build_human_input(action, waiting)
+            if (
+                human_input.action == HumanAction.RESUME
+                and action != HumanAction.RESUME
+            ):
+                # A cancelled action ("Abort? N") is not an approval: ask again.
+                continue
+            return human_input
 
     def _show_pause_banner(self, waiting: WaitingState) -> None:
         reason_labels = {
