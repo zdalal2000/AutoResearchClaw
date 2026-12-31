@@ -485,7 +485,8 @@ def _execute_literature_collect(
         logger.debug("Seminal paper injection skipped", exc_info=True)
 
     # --- Fallback: LLM-generated candidates ---
-    if not candidates and llm is not None:
+    _strict = config.experiment.forbid_synthetic_data is True
+    if not candidates and llm is not None and not _strict:
         plan_text = _read_prior_artifact(run_dir, "search_plan.yaml") or ""
         _pm = prompts or PromptManager()
         _overlay = _get_evolution_overlay(run_dir, "literature_collect")
@@ -560,6 +561,22 @@ def _execute_literature_collect(
                 "[web-search] Web search augmentation failed — continuing with academic APIs only",
                 exc_info=True,
             )
+
+    # Strict mode: no retrieved papers means stop, not invent them. Seed-library
+    # entries do not count, they are injected without any search.
+    if _strict and all(c.get("source") == "seminal_library" for c in candidates):
+        return StageResult(
+            stage=Stage.LITERATURE_COLLECT,
+            status=StageStatus.FAILED,
+            artifacts=(),
+            error=(
+                "No papers retrieved from any literature source, and "
+                "experiment.forbid_synthetic_data blocks LLM-generated or "
+                "placeholder papers. Check network access to the configured "
+                "literature_search.sources."
+            ),
+            decision="retry",
+        )
 
     # --- Ultimate fallback: placeholder data ---
     # BUG-L2: Do NOT overwrite real_search_succeeded here — it was already
@@ -814,6 +831,18 @@ def _execute_literature_screen(
             evidence_refs=("stage-05/screen_meta.json",),
             decision="rejected_all",
         )
+    _strict = config.experiment.forbid_synthetic_data is True
+    if not shortlist and _strict:
+        return StageResult(
+            stage=Stage.LITERATURE_SCREEN,
+            status=StageStatus.FAILED,
+            artifacts=(),
+            error=(
+                "Screening produced no usable shortlist, and "
+                "experiment.forbid_synthetic_data blocks template relevance scores."
+            ),
+            decision="retry",
+        )
     if not shortlist:
         rows = (
             filtered_rows[:_MIN_SHORTLIST]
@@ -829,7 +858,8 @@ def _execute_literature_screen(
                 else "Template screened entry"
             )
             shortlist.append(item)
-    elif len(shortlist) < _MIN_SHORTLIST:
+    elif len(shortlist) < _MIN_SHORTLIST and not _strict:
+        # (Strict mode keeps the screen's decisions: no re-adding excluded papers.)
         # T2.2: LLM returned too few — supplement from filtered candidates
         existing_titles = {
             str(s.get("title", "")).lower().strip() for s in shortlist
@@ -938,6 +968,17 @@ def _execute_knowledge_extract(
         payload = _safe_json_loads(resp.content, {})
         if isinstance(payload, dict) and isinstance(payload.get("cards"), list):
             cards = [item for item in payload["cards"] if isinstance(item, dict)]
+    if not cards and config.experiment.forbid_synthetic_data is True:
+        return StageResult(
+            stage=Stage.KNOWLEDGE_EXTRACT,
+            status=StageStatus.FAILED,
+            artifacts=(),
+            error=(
+                "Knowledge extraction returned no cards, and "
+                "experiment.forbid_synthetic_data blocks template findings."
+            ),
+            decision="retry",
+        )
     if not cards:
         rows = _parse_jsonl_rows(shortlist)
         for idx, paper in enumerate(rows[:6]):

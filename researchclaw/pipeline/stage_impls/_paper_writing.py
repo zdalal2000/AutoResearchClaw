@@ -1756,7 +1756,11 @@ def _execute_paper_draft(
     )
     _empirical_domains = {"ml", "engineering", "biology", "chemistry"}
     if not has_real_metrics and not _is_lit_first:
-        if _domain_id in _empirical_domains:
+        # Medicine is not in _empirical_domains; strict mode blocks regardless.
+        if (
+            _domain_id in _empirical_domains
+            or config.experiment.forbid_synthetic_data is True
+        ):
             logger.error(
                 "BLOCKED: Cannot write paper — experiment produced NO metrics. "
                 "The pipeline will not fabricate results."

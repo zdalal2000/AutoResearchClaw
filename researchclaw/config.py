@@ -583,6 +583,10 @@ class CliAgentConfig:
 @dataclass(frozen=True)
 class ExperimentConfig:
     mode: str = "simulated"
+    # Refuse invented data and evidence instead of falling back to it: fake
+    # papers (Stage 4), padded shortlists (5), template cards (6), random-number
+    # experiments (10, 12, 13). See researchclaw/experiment/synthetic_guard.py.
+    forbid_synthetic_data: bool = False
     time_budget_sec: int = 300
     max_iterations: int = 10
     max_refine_duration_sec: int = 0  # 0 = auto (3× time_budget_sec)
@@ -1151,6 +1155,16 @@ def validate_config(
     if not _is_blank(exp_mode) and exp_mode not in EXPERIMENT_MODES:
         errors.append(f"Invalid experiment.mode: {exp_mode}")
 
+    forbid_synthetic = _get_by_path(data, "experiment.forbid_synthetic_data")
+    if forbid_synthetic is not None and not isinstance(forbid_synthetic, bool):
+        errors.append("experiment.forbid_synthetic_data must be true or false")
+    elif forbid_synthetic and exp_mode not in ("sandbox", "docker"):
+        # Other modes either invent results or run code the guard cannot see.
+        errors.append(
+            "experiment.forbid_synthetic_data requires experiment.mode "
+            f"'sandbox' or 'docker', got: {exp_mode or 'simulated (default)'}"
+        )
+
     exp_direction = _get_by_path(data, "experiment.metric_direction")
     if not _is_blank(exp_direction) and exp_direction not in ("minimize", "maximize"):
         errors.append(f"Invalid experiment.metric_direction: {exp_direction}")
@@ -1343,6 +1357,7 @@ def _parse_experiment_config(data: dict[str, Any]) -> ExperimentConfig:
     colab_data = data.get("colab_drive") or {}
     return ExperimentConfig(
         mode=data.get("mode", "simulated"),
+        forbid_synthetic_data=data.get("forbid_synthetic_data", False),
         time_budget_sec=_safe_int(data.get("time_budget_sec"), 300),
         max_iterations=_safe_int(data.get("max_iterations"), 10),
         max_refine_duration_sec=_safe_int(data.get("max_refine_duration_sec"), 0),
